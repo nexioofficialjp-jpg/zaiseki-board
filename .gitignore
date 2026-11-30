@@ -1,5 +1,9 @@
 secret.js
 seed_*.ps1
+auto_config.json
+auto_log.txt
+auto_zaiseki.mjs
+auto_zaiseki.cmd
 *.名簿*.txt
 .clasp.json
 .clasprc.json

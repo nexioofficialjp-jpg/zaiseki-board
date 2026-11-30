@@ -68,6 +68,7 @@ function doPost(e) {
       else if (a === 'delete') out = adminDelete_(q.id);
       else if (a === 'move') out = adminMove_(q.id, q.dir);
       else if (a === 'order') out = adminSetOrder_(q.id, q.order);
+      else if (a === 'auto_set') out = autoSet_(q.items, q.source);
       else if (a === 'reissue') out = { token: adminReissueToken_(q.id) };
       else throw new Error('不明な action: ' + a);
     }
@@ -361,6 +362,34 @@ function adminReissueToken_(id) {
     sheet_(SHEET_ROSTER, ROSTER_HEADER).getRange(r.row, COL.token).setValue(t);
     log_(r, '', '', 'admin:トークン再発行');
     return t;
+  });
+}
+
+/**
+ * 自動更新(打刻・予定からの反映)。items: [{id, status, ifNotUpdatedSince}]
+ * ifNotUpdatedSince(ミリ秒) 以降に本人が更新していれば触らない(skipped)。同じ状態なら書かない(same)。
+ */
+function autoSet_(items, source) {
+  if (!Array.isArray(items)) throw new Error('items は配列');
+  const src = String(source || 'auto');
+  return withLock_(() => {
+    const sh = sheet_(SHEET_ROSTER, ROSTER_HEADER);
+    const rows = rosterRows_();
+    const byId = {};
+    rows.forEach(r => { byId[r.id] = r; });
+    const results = [];
+    items.forEach(it => {
+      const r = byId[String(it.id)];
+      const status = String(it.status || '');
+      if (!r) { results.push({ id: it.id, result: 'not_found' }); return; }
+      if (STATUSES.indexOf(status) < 0) { results.push({ id: r.id, name: r.name, result: 'bad_status' }); return; }
+      const since = Number(it.ifNotUpdatedSince) || 0;
+      if (since && r.updated >= since) { results.push({ id: r.id, name: r.name, result: 'skipped', status: r.status }); return; }
+      if (r.status === status) { results.push({ id: r.id, name: r.name, result: 'same', status: status }); return; }
+      writeStatus_(sh, r, status, src);
+      results.push({ id: r.id, name: r.name, result: 'set', from: r.status, status: status });
+    });
+    return results;
   });
 }
 
