@@ -3,6 +3,7 @@ seed_*.ps1
 auto_config.json
 auto_log.txt
 auto_state.json
+auto_lock.json
 auto_zaiseki.mjs
 auto_zaiseki.cmd
 *.名簿*.txt
