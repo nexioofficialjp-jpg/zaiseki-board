@@ -127,8 +127,8 @@ function log_(r, before, after, source) {
   sheet_(SHEET_LOG, LOG_HEADER).appendRow([new Date(), r.id, r.name, before, after, source || '']);
 }
 
-function writeStatus_(sh, r, newStatus, source) {
-  const now = new Date();
+function writeStatus_(sh, r, newStatus, source, when) {
+  const now = when ? new Date(Number(when)) : new Date();   // when: 打刻時刻など「その状態になった時刻」(自動更新用)
   sh.getRange(r.row, COL.status, 1, 3).setValues([[newStatus, now, r.status]]);
   let memo = r.memo;
   if (MEMO_STATUSES.indexOf(newStatus) < 0 && memo) {   // 外出・出張以外の状態に変わったら行き先は消す
@@ -384,9 +384,14 @@ function autoSet_(items, source) {
       if (!r) { results.push({ id: it.id, result: 'not_found' }); return; }
       if (STATUSES.indexOf(status) < 0) { results.push({ id: r.id, name: r.name, result: 'bad_status' }); return; }
       const since = Number(it.ifNotUpdatedSince) || 0;
+      const at = Number(it.at) || 0;   // その状態を確認した時刻(打刻時刻)。更新日時に使う。2026-12-14 代表指示「打刻を確認したら今日の更新にして」
       if (since && r.updated >= since) { results.push({ id: r.id, name: r.name, result: 'skipped', status: r.status }); return; }
-      if (r.status === status) { results.push({ id: r.id, name: r.name, result: 'same', status: status }); return; }
-      writeStatus_(sh, r, status, src);
+      if (r.status === status) {
+        // 状態は同じでも、今日の打刻で確認できたなら更新日時だけ打刻時刻にする(古い日付のまま残さない)
+        if (at && r.updated < at) { sh.getRange(r.row, COL.updated).setValue(new Date(at)); invalidate_(); }
+        results.push({ id: r.id, name: r.name, result: 'same', status: status, touched: !!(at && r.updated < at) }); return;
+      }
+      writeStatus_(sh, r, status, src, at || undefined);
       results.push({ id: r.id, name: r.name, result: 'set', from: r.status, status: status });
     });
     return results;
